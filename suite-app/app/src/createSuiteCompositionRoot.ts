@@ -77,6 +77,7 @@ import { type DbDep, reportSecurityCheck, selectIsWindowVisible } from '@trezor/
 import { createConnectInitDeviceEventHooks } from './createConnectInitDeviceEventHooks';
 import { createConnectInitUIEventHooks } from './createConnectInitUIEventHooks';
 import { type SuiteReduxStore } from './createReduxStore';
+import { createSentryStakingErrorReporter } from './createSentryStakingErrorReporter';
 import { type AppState } from './store';
 import { type SuiteServices } from './suiteServices';
 
@@ -196,7 +197,13 @@ export const createSuiteServicesCompositionRoot = (deps: SuiteAppDeps): SuiteSer
 
     const staking = createStakingCompositionRoot({
         platform: 'desktop',
-        adapters: createStakingProductsCompositionRoot({ queryClient }),
+        adapters: createStakingProductsCompositionRoot({
+            queryClient,
+            getTrezorConnect: deps.getTrezorConnect,
+            getTrezorBlockchain: () => TrezorBlockchain,
+            platform: 'desktop',
+            errorReporter: createSentryStakingErrorReporter(),
+        }),
         providers: stakingProviders,
         deviceAccess: createStakingDeviceAccess({
             getTrezorConnect: deps.getTrezorConnect,

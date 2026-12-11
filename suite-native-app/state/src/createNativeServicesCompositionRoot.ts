@@ -56,6 +56,7 @@ import { NativeUsbTransport } from '@trezor/transport-native-usb';
 
 import { type NativeServices } from './NativeServices';
 import { createNativeStakingDeviceAccess } from './createNativeStakingDeviceAccess';
+import { createNativeStakingErrorReporter } from './createNativeStakingErrorReporter';
 import { type NativeReduxStore } from './createReduxStore';
 
 const deviceType = Device.isDevice ? 'device' : 'emulator';
@@ -144,7 +145,13 @@ export const createNativeServicesCompositionRoot = (deps: NativeAppDeps): Native
 
     const staking = createStakingCompositionRoot({
         platform: 'mobile',
-        adapters: createStakingProductsCompositionRoot({ queryClient }),
+        adapters: createStakingProductsCompositionRoot({
+            queryClient,
+            getTrezorConnect: deps.getTrezorConnect,
+            getTrezorBlockchain: () => TrezorBlockchain,
+            platform: 'mobile',
+            errorReporter: createNativeStakingErrorReporter(),
+        }),
         providers: stakingProviders,
         deviceAccess: createNativeStakingDeviceAccess({
             getTrezorConnect: deps.getTrezorConnect,
