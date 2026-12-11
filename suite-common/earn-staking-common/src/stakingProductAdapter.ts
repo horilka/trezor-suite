@@ -2,11 +2,12 @@ import type { DeviceState, DeviceUniquePath } from '@trezor/connect-common';
 
 import type { StakingAccount } from './stakingAccount';
 import type { StakingAmount } from './stakingAmount';
-import type { StakingCustomFee, StakingFeeLevelLabel } from './stakingFeeLevels';
+import type { StakingCustomFee, StakingFeeInfo, StakingFeeLevelLabel } from './stakingFeeLevels';
 import type { StakingOperation, StakingOperationOptions } from './stakingOperation';
 import type {
     ComposedStakingStep,
     SignedStakingStep,
+    SignedStakingStepDetails,
     StakingBroadcastResult,
     StakingPlan,
     StakingStep,
@@ -67,19 +68,29 @@ export type StakingStepParams = {
     account: StakingAccount;
     plan: StakingPlan;
     step: StakingStep;
+    transactions: readonly StakingTransaction[];
+    productInfo: StakingProductInfo | null;
 };
 
 export type ComposeStepParams = StakingStepParams & {
     customFee: StakingCustomFee | null;
+    /** The network's fee levels, passed to every kit; a kit that prices itself ignores them. */
+    feeInfo: StakingFeeInfo;
+    stepOptions: StakingOperationOptions;
 };
 
 export type SignStepParams = StakingStepParams & {
     composedStep: ComposedStakingStep;
     feeLevel: StakingFeeLevelLabel;
+    device: StakingSigningDevice;
+    chunkify: boolean;
+    /** Reports what the review shows during the device prompt, as the EVM nonce, before it. */
+    reportDetails: (details: SignedStakingStepDetails) => void;
 };
 
 export type BroadcastStepParams = StakingStepParams & {
     signedStep: SignedStakingStep;
+    isMevProtectionEnabled: boolean;
 };
 
 /** @serviceContract */

@@ -1,6 +1,7 @@
 export const STAKING_ENGINE_REJECTIONS = [
     'account-not-found',
     'product-not-found',
+    'product-network-mismatch',
     'operation-not-available',
     'session-not-found',
     'session-active',
@@ -11,6 +12,9 @@ export const STAKING_ENGINE_REJECTIONS = [
     'adapter-failed',
     'cancelled',
     'invalid-custom-fee',
+    'invalid-step-options',
+    'device-not-selected',
+    'device-mismatch',
     'attempt-superseded',
 ] as const;
 

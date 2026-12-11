@@ -1,17 +1,31 @@
 import { type AnalyticsDep, events } from '@suite-common/analytics';
+import { type DeviceRootState, selectSelectedDevice } from '@suite-common/device';
 import {
     STAKING_SIGNING_ERROR_CODES,
     type SignedStakingStep,
+    type SignedStakingStepDetails,
     StakingAdapterError,
     type StakingFeeLevelLabel,
+    type StakingSigningDevice,
     assertSignedStakingStep,
+    signedStakingStepDetailsSchema,
 } from '@suite-common/earn-staking-common';
-import type { AccountsRootState } from '@suite-common/wallet-core';
+import type { QueryClientDep } from '@suite-common/react-query';
+import type { TrezorDevice } from '@suite-common/suite-types';
+import {
+    type AccountsRootState,
+    type TransactionsRootState,
+    type WalletSettingsRootState,
+    selectAddressDisplayType,
+} from '@suite-common/wallet-core';
+import { AddressDisplayOptions } from '@suite-common/wallet-types';
+import type { StaticSessionId } from '@trezor/connect-common';
 import { type WithServices, createThunk } from '@trezor/redux-utils';
 
 import type { StakingDep } from '../stakingServices';
 import { callStakingAdapter, warnStakingAdapterFailure } from './callStakingAdapter';
 import { STAKING_ENGINE_ACTION_PREFIX } from './constants';
+import { getStakingStepParams } from './getStakingStepParams';
 import type { StakingEngineRejection } from './stakingEngineRejection';
 import { type StakingRootState, stakingActions } from '../state/stakingReducer';
 import type { StakingSessionKey } from '../state/stakingSessionKey';
@@ -24,11 +38,54 @@ import { type StakingStepEvent, transitionStakingStep } from '../state/stakingSt
 type SignStakingStepParams = {
     sessionKey: StakingSessionKey;
     feeLevel: StakingFeeLevelLabel;
+    sessionId?: string;
 };
 
-export type SignStakingStepThunkState = StakingRootState & AccountsRootState;
+// Only the params of a Connect call reach the kit, not the device entry with its features and
+// metadata; an unacquired or unreadable device has nothing to sign with.
+const toStakingSigningDevice = (device: TrezorDevice | undefined): StakingSigningDevice | null =>
+    device?.type === 'acquired'
+        ? {
+              path: device.path,
+              instance: device.instance,
+              state: device.state,
+              useEmptyPassphrase: device.useEmptyPassphrase,
+          }
+        : null;
 
-export type SignStakingStepThunkDeps = WithServices<StakingDep & AnalyticsDep>;
+type GetSigningDeviceParams = {
+    device: TrezorDevice | undefined;
+    accountDeviceState: StaticSessionId;
+};
+
+type GetSigningDeviceResult =
+    | { success: true; device: StakingSigningDevice }
+    | { success: false; rejection: 'device-not-selected' | 'device-mismatch' };
+
+const getSigningDevice = ({
+    device,
+    accountDeviceState,
+}: GetSigningDeviceParams): GetSigningDeviceResult => {
+    const signingDevice = toStakingSigningDevice(device);
+
+    if (signingDevice === null) {
+        return { success: false, rejection: 'device-not-selected' };
+    }
+
+    if (signingDevice.state?.staticSessionId !== accountDeviceState) {
+        return { success: false, rejection: 'device-mismatch' };
+    }
+
+    return { success: true, device: signingDevice };
+};
+
+export type SignStakingStepThunkState = StakingRootState &
+    AccountsRootState &
+    TransactionsRootState &
+    DeviceRootState &
+    WalletSettingsRootState;
+
+export type SignStakingStepThunkDeps = WithServices<StakingDep & AnalyticsDep & QueryClientDep>;
 
 export const signStakingStepThunk = createThunk<
     SignedStakingStep,
@@ -41,7 +98,7 @@ export const signStakingStepThunk = createThunk<
 >(
     `${STAKING_ENGINE_ACTION_PREFIX}/signStakingStep`,
     async (
-        { sessionKey, feeLevel },
+        { sessionKey, feeLevel, sessionId },
         { dispatch, getState, extra, rejectWithValue, requestId: attemptId },
     ) => {
         const stepContext = selectStakingStepContext(getState(), sessionKey);
@@ -50,7 +107,21 @@ export const signStakingStepThunk = createThunk<
             return rejectWithValue(stepContext.rejection);
         }
 
-        const { session, step, planStep, account } = stepContext.context;
+        const { session, step, account } = stepContext.context;
+
+        if (sessionId !== undefined && session.id !== sessionId) {
+            return rejectWithValue('session-replaced');
+        }
+
+        const signingDevice = getSigningDevice({
+            device: selectSelectedDevice(getState()),
+            accountDeviceState: account.deviceState,
+        });
+
+        if (!signingDevice.success) {
+            return rejectWithValue(signingDevice.rejection);
+        }
+
         const adapter = extra.services.staking.stakingProductRepository.get(session.plan.productId);
 
         const signingEvent: StakingStepEvent = {
@@ -98,12 +169,49 @@ export const signStakingStepThunk = createThunk<
                     throw new StakingAdapterError(STAKING_SIGNING_ERROR_CODES.cancelled);
                 }
 
+                // On mobile the slot may open after another device call, by when a sync may have
+                // moved the account and the device may have been acquired again: read them now.
+                const stepParams = getStakingStepParams({
+                    state: getState(),
+                    context: stepContext.context,
+                    queryClient: extra.services.queryClient,
+                });
+
+                if (stepParams === null) {
+                    throw new StakingAdapterError(STAKING_SIGNING_ERROR_CODES.cancelled);
+                }
+
+                const currentDevice = getSigningDevice({
+                    device: selectSelectedDevice(getState()),
+                    accountDeviceState: account.deviceState,
+                });
+
+                if (!currentDevice.success) {
+                    throw new StakingAdapterError(
+                        currentDevice.rejection === 'device-mismatch'
+                            ? STAKING_SIGNING_ERROR_CODES.deviceMismatch
+                            : STAKING_SIGNING_ERROR_CODES.cancelled,
+                    );
+                }
+
+                const reportDetails = (details: SignedStakingStepDetails) => {
+                    const parsed = signedStakingStepDetailsSchema.safeParse(details);
+
+                    if (parsed.success && isAttemptSigning()) {
+                        dispatch(
+                            stakingActions.stepSigningDetails({ ...attempt, details: parsed.data }),
+                        );
+                    }
+                };
+
                 return adapter.signStep({
-                    account,
-                    plan: session.plan,
-                    step: planStep,
+                    ...stepParams,
                     composedStep: signingStep.composed,
                     feeLevel,
+                    reportDetails,
+                    device: currentDevice.device,
+                    chunkify:
+                        selectAddressDisplayType(getState()) === AddressDisplayOptions.CHUNKED,
                 });
             }),
         );

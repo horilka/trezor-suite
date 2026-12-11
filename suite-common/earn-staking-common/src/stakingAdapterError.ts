@@ -25,6 +25,7 @@ export const STAKING_SIGNING_ERROR_CODES = {
     cancelled: 'signing-cancelled',
     expired: 'signing-expired',
     failed: 'signing-failed',
+    deviceMismatch: 'signing-device-mismatch',
 } as const;
 
 export type StakingSigningErrorCode =

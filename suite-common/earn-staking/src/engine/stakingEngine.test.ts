@@ -14,12 +14,15 @@ import {
     mockStakingPosition,
     mockStakingProductAdapter,
     mockStakingProductDescriptor,
+    mockStakingProductInfo,
     mockStakingStep,
+    mockStakingVoteAllocation,
 } from '@suite-common/earn-staking-common/mocks';
+import { messageSystemInitialState } from '@suite-common/message-system';
+import { mockSuiteDevice } from '@suite-common/suite-types/mocks';
 import { createTestCompositionRoot } from '@suite-common/test-utils';
 import {
     blockchainInitialState,
-    feesInitialState,
     fetchAndUpdateAccountThunk,
     handleEarnTransactionReplacementThunk,
     initialWalletSettingsState,
@@ -27,6 +30,7 @@ import {
     transactionsActions,
     transactionsInitialState,
 } from '@suite-common/wallet-core';
+import type { FeesState } from '@suite-common/wallet-types';
 import { mockGetTradedAccountKeys, mockWalletAccount } from '@suite-common/wallet-types/mocks';
 import { mockAnalytics } from '@trezor/analytics-uploader/mocks';
 import { mock } from '@trezor/dependency-injection';
@@ -79,6 +83,7 @@ jest.mock('@suite-common/wallet-core', () => ({
 const eth = mockStakingProductDescriptor();
 const account = mockWalletAccount({ symbol: asNetworkSymbol('eth') });
 const position = mockStakingPosition();
+const productInfo = mockStakingProductInfo();
 const plan = mockStakingPlan({
     steps: [
         mockStakingStep({ id: 'freeze', kind: 'freeze', awaitConfirmation: true }),
@@ -99,6 +104,24 @@ const planParams = {
 };
 const SOLANA_VALIDITY_MS = 24_000;
 const POLL_INTERVAL_MS = 3_000;
+const deviceState = {
+    ...deviceInitialState,
+    selectedDevice: mockSuiteDevice({ path: '1', state: { staticSessionId: account.deviceState } }),
+};
+// Loaded fee info, so a compose reads the reducer and fetches nothing.
+const feesState: FeesState = {
+    [asNetworkSymbol('eth')]: {
+        status: 'loaded',
+        data: {
+            blockHeight: 21_000_000,
+            blockTime: 12,
+            minFee: 1,
+            maxFee: 100,
+            minPriorityFee: 1,
+            levels: [{ label: 'normal', feePerUnit: '2100000000', feeLimit: '21000', blocks: 3 }],
+        },
+    },
+};
 
 type State = BroadcastStakingStepThunkState;
 type Extra = BroadcastStakingStepThunkDeps & StakingMiddlewareDeps;
@@ -206,7 +229,7 @@ const initStore = ({
                     }),
                     deviceAccess,
                 }),
-                queryClient: mockStakingQueryClient(),
+                queryClient: mockStakingQueryClient({ productInfo: { [eth.id]: productInfo } }),
                 analytics,
                 getTradedAccountKeys: mockGetTradedAccountKeys(),
             };
@@ -224,11 +247,12 @@ const initStore = ({
                 stellarContractTokens: (state = stellarContractTokensInitialState) => state,
                 transactions: transactionsReducer,
                 settings: (state = initialWalletSettingsState) => state,
-                fees: (state = feesInitialState) => state,
+                fees: (state = feesState) => state,
             }),
-            device: (state = deviceInitialState) => state,
+            device: (state = deviceState) => state,
             notifications: (state = []) => state,
             tokenDefinitions: (state = {}) => state,
+            messageSystem: (state = messageSystemInitialState) => state,
         },
         preloadedState: { earn: { staking: mockStakingState({ descriptors: [eth] }) } },
     });
@@ -360,6 +384,66 @@ describe('staking engine', () => {
         await store.dispatch(discardStakingSessionThunk({ sessionKey })).unwrap();
 
         expect(selectStakingSession(store.getState(), sessionKey)).toBeNull();
+    });
+
+    it('gives every adapter call the app inputs: fee info, device, transactions and product info', async () => {
+        const { store, adapter } = initStore();
+
+        await planStake(store);
+        await runStep(store);
+
+        expect(adapter.composeStep).toHaveBeenCalledWith(
+            expect.objectContaining({
+                transactions: [],
+                productInfo,
+                customFee: null,
+                stepOptions: {},
+                feeInfo: {
+                    blockHeight: 21_000_000,
+                    blockTime: 12,
+                    levels: [{ label: 'normal', feePerUnit: '2.1', feeLimit: '21000', blocks: 3 }],
+                },
+            }),
+        );
+        expect(adapter.signStep).toHaveBeenCalledWith(
+            expect.objectContaining({
+                device: expect.objectContaining({
+                    path: '1',
+                    state: { staticSessionId: account.deviceState },
+                }),
+                chunkify: true,
+                productInfo,
+            }),
+        );
+        expect(adapter.broadcastStep).toHaveBeenCalledWith(
+            expect.objectContaining({ isMevProtectionEnabled: true, productInfo }),
+        );
+    });
+
+    it('composes the second step with its own options once the first confirmed', async () => {
+        const votes = mockStakingVoteAllocation();
+        const { store, adapter } = initStore();
+
+        await planStake(store);
+        await runStep(store);
+        mine(store, createTransaction());
+        await settleTracking();
+
+        expect(
+            (await store.dispatch(composeStakingStepThunk({ sessionKey, stepOptions: { votes } })))
+                .payload,
+        ).toEqual(mockComposedStakingStep({ unsignedTx: { step: 'vote' } }));
+        expect(adapter.composeStep).toHaveBeenLastCalledWith(
+            expect.objectContaining({ stepOptions: { votes } }),
+        );
+        expect(getStep(store, 'vote')).toMatchObject({
+            status: 'composed',
+            stepOptions: { votes },
+        });
+
+        await sign(store);
+
+        expect(getStep(store, 'vote')).toMatchObject({ status: 'signed', stepOptions: { votes } });
     });
 
     it('confirms a bumped step on whichever of its transactions mines', async () => {
