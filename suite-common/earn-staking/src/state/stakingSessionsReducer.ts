@@ -36,6 +36,11 @@ export const hasStakingStepWithStatus = (
     statuses: readonly StakingSessionStepStatus[],
 ) => session.steps.some(step => statuses.includes(step.status));
 
+export const isStakingSessionActive = (session: StakingSession) =>
+    hasStakingStepWithStatus(session, STAKING_ACTIVE_STEP_STATUSES) ||
+    (hasStakingStepWithStatus(session, ['done']) &&
+        hasStakingStepWithStatus(session, ['pending', 'composed']));
+
 const stakingSessionsSlice = createSlice({
     name: STAKING_SESSIONS_ACTION_PREFIX,
     initialState: stakingSessionsInitialState,
@@ -48,8 +53,7 @@ const stakingSessionsSlice = createSlice({
 
             if (
                 current !== undefined &&
-                (hasStakingStepWithStatus(current, STAKING_ACTIVE_STEP_STATUSES) ||
-                    current.createdAt > payload.session.createdAt)
+                (isStakingSessionActive(current) || current.createdAt > payload.session.createdAt)
             ) {
                 return;
             }

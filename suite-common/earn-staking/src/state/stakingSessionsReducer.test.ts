@@ -108,6 +108,11 @@ describe('stakingSessionsReducer', () => {
             ['signed', signedFreeze],
             ['broadcasting', broadcastingFreeze],
             ['awaiting', awaitingFreeze],
+            ['done step before a pending one', doneFreeze],
+            [
+                'done step before a composed one',
+                reduce(doneFreeze, actions.stepComposed({ ...vote, attemptId, composed })),
+            ],
         ])('refuses to replace a session with a %s step', (_status, state) => {
             const replacement = mockStakingSession({ plan, id: 'session-2' });
 

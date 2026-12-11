@@ -14,6 +14,7 @@ export {
     broadcastStakingStepThunk,
     type BroadcastStakingStepThunkDeps,
     type BroadcastStakingStepThunkState,
+    type StakingSigningAttempt,
 } from './engine/broadcastStakingStepThunk';
 export {
     cancelStakingStepThunk,
@@ -63,11 +64,24 @@ export {
 } from './hooks/useRefreshStakingProductInfo';
 export { useStakingAccess } from './hooks/useStakingAccess';
 export {
+    useStakingAmountBounds,
+    type UseStakingAmountBoundsParams,
+} from './hooks/useStakingAmountBounds';
+export {
     useStakingAccountPosition,
     type StakingAccountPosition,
     type StakingAccountPositionRootState,
 } from './hooks/useStakingAccountPosition';
 export { useStakingDaysUntil } from './hooks/useStakingDaysUntil';
+export {
+    STAKING_COMPOSE_DEBOUNCE_MS,
+    useStakingOperation,
+    type StakingBroadcastOutcome,
+    type StakingOperationError,
+    type StakingOperationViewModel,
+    type StakingSignOutcome,
+    type UseStakingOperationParams,
+} from './hooks/useStakingOperation';
 export { useStakingPeriods, type StakingPeriods } from './hooks/useStakingPeriods';
 export {
     useStakingProductInfo,

@@ -14,6 +14,7 @@ import {
     mockStakingStep,
 } from '@suite-common/earn-staking-common/mocks';
 import { createTestCompositionRoot } from '@suite-common/test-utils';
+import { accountsActions } from '@suite-common/wallet-core';
 import { mockWalletAccount } from '@suite-common/wallet-types/mocks';
 import { mock } from '@trezor/dependency-injection';
 import { asNetworkSymbol } from '@trezor/network-module-types';
@@ -89,7 +90,10 @@ const initStore = ({
         middleware: [recorder],
         reducer: {
             earn: combineReducers({ staking: stakingReducer }),
-            wallet: combineReducers({ accounts: (state = [account]) => state }),
+            wallet: combineReducers({
+                accounts: (state = [account], action: UnknownAction) =>
+                    accountsActions.removeAccount.match(action) ? [] : state,
+            }),
         },
         preloadedState: { earn: { staking } },
     });
@@ -148,6 +152,63 @@ describe('planStakingOperationThunk', () => {
             }),
         ]);
         expect(selectStakingSession(store.getState(), sessionKey)?.plan).toEqual(plan);
+        expect(result.meta).toMatchObject({
+            sessionId: selectStakingSession(store.getState(), sessionKey)?.id,
+        });
+    });
+
+    it('starts no session when the plan was aborted while the adapter planned', async () => {
+        let resolvePlan: (planned: StakingPlan) => void = () => {};
+        const { store, actions } = initStore({
+            planOperation: mock(
+                () =>
+                    new Promise<StakingPlan>(resolve => {
+                        resolvePlan = resolve;
+                    }),
+            ),
+        });
+
+        const planned = planStake(store);
+
+        planned.abort();
+        resolvePlan(plan);
+        await planned;
+        // The payload creator keeps running after the abort; let it finish before asserting.
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(actions).toEqual([]);
+        expect(selectStakingSession(store.getState(), sessionKey)).toBeNull();
+    });
+
+    it('refuses a product of another network before the adapter plans', async () => {
+        const thod = mockStakingProductDescriptor({ networkSymbol: asNetworkSymbol('thod') });
+        const { store, adapter, actions } = initStore({
+            staking: mockStakingState({ descriptors: [eth, thod] }),
+        });
+
+        const result = await planStake(store, { productId: thod.id });
+
+        expect(result.payload).toBe('product-network-mismatch');
+        expect(adapter.planOperation).not.toHaveBeenCalled();
+        expect(actions).toEqual([]);
+    });
+
+    it('starts no session when the account was removed while the adapter planned', async () => {
+        let store: Store | null = null;
+        const started = initStore({
+            planOperation: mock(() => {
+                store?.dispatch(accountsActions.removeAccount([account]));
+
+                return Promise.resolve(plan);
+            }),
+        });
+
+        store = started.store;
+
+        const result = await planStake(store);
+
+        expect(result.payload).toBe('account-not-found');
+        expect(selectStakingSession(store.getState(), sessionKey)).toBeNull();
     });
 
     it('hands the stored position to the adapter', async () => {
@@ -295,6 +356,7 @@ describe('planStakingOperationThunk', () => {
         const result = await planStake(store);
 
         expect(result.payload).toBe('adapter-failed');
+        expect(result.meta).toMatchObject({ code: 'amount-below-minimum' });
         expect(actions).toEqual([]);
         expect(console.warn).toHaveBeenCalledWith(
             'Staking stake plan failed: amount-below-minimum',
