@@ -10,6 +10,7 @@ import {
 } from '@suite-common/earn-staking-common';
 import {
     mockComposedStakingStep,
+    mockStakingPendingTransaction,
     mockStakingPlan,
     mockStakingPosition,
     mockStakingProductAdapter,
@@ -417,6 +418,55 @@ describe('staking engine', () => {
         );
         expect(adapter.broadcastStep).toHaveBeenCalledWith(
             expect.objectContaining({ isMevProtectionEnabled: true, productInfo }),
+        );
+    });
+
+    it('shows the placeholder from broadcast and settles the step only when the backend reports it mined', async () => {
+        const pendingTransaction = mockStakingPendingTransaction();
+        const { store, adapter } = initStore({
+            adapter: {
+                broadcastStep: mock<StakingProductAdapter['broadcastStep']>(({ step }) =>
+                    Promise.resolve({
+                        txid: `tx-${step.id}`,
+                        pendingTransaction: step.id === 'freeze' ? pendingTransaction : null,
+                    }),
+                ),
+            },
+        });
+
+        await planStake(store);
+        await runStep(store);
+
+        expect(store.getState().wallet.transactions.transactions[account.key]).toEqual([
+            expect.objectContaining({
+                ...pendingTransaction,
+                txid: 'tx-freeze',
+                blockHeight: undefined,
+                // The blockchain has not connected, so the fee info gives the height.
+                deadline: 21_000_075,
+                symbol: account.symbol,
+            }),
+        ]);
+        expect(getStep(store, 'freeze')).toMatchObject({ status: 'awaiting', txid: 'tx-freeze' });
+
+        // The placeholder is pending, so neither the middleware nor the tracker settles on it.
+        await settleTracking();
+
+        expect(getStep(store, 'freeze')).toMatchObject({ status: 'awaiting', txid: 'tx-freeze' });
+
+        mine(store, createTransaction());
+        await settleTracking();
+
+        expect(getStep(store, 'freeze')).toMatchObject({ status: 'done', txid: 'tx-freeze' });
+
+        // The next step composes on the account as it now stands, with the mined transaction.
+        await compose(store);
+
+        expect(adapter.composeStep).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                step: expect.objectContaining({ id: 'vote' }),
+                transactions: [expect.objectContaining({ txid: 'tx-freeze', blockHeight: 100 })],
+            }),
         );
     });
 
