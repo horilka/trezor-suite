@@ -73,6 +73,21 @@ export const selectKnownConnectableBluetoothDevices = createMemoizedSelector(
         ),
 );
 
+export const selectBluetoothDiscovery = createMemoizedSelector(
+    [
+        selectBluetoothPermissionStatus,
+        selectBluetoothAdapterStatus,
+        selectKnownBluetoothDeviceIds,
+        selectKnownConnectableBluetoothDevices,
+    ],
+    (permission, adapter, knownDeviceIds, connectableDevices) => ({
+        permission,
+        adapter,
+        knownDeviceIds,
+        connectableDevices,
+    }),
+);
+
 export const selectIsBluetoothDeviceOsUnpairingRequired = (state: NativeBluetoothRootState) =>
     Boolean(selectIsDeviceOsUnpairingRequired(state)?.isRequired);
 
