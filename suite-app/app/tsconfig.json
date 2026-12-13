@@ -171,6 +171,9 @@
             "path": "../../networks/ripple/network-ripple-suite"
         },
         {
+            "path": "../../networks/solana/network-solana"
+        },
+        {
             "path": "../../networks/solana/network-solana-suite"
         },
         {
