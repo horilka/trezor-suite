@@ -1,5 +1,6 @@
 import {
     type GetTransactionsParams,
+    type SolanaStakeAccount,
     type StakingAccount,
     type StakingAmount,
     type StakingOperation,
@@ -13,6 +14,7 @@ import {
     solanaStakeAccountStatusSchema,
     stakingAmountSchema,
 } from '@suite-common/earn-staking-common';
+import { MAX_DEACTIVATE_ACCOUNTS_WITH_SPLIT } from '@trezor/network-solana/constants';
 import { exhaustive } from '@trezor/type-utils';
 import { BigNumber, getOwnValue } from '@trezor/utils';
 
@@ -269,3 +271,39 @@ export const getSolanaProductTransactions = ({
     transactions,
 }: GetTransactionsParams): StakingProductTransactions =>
     getStakingPositionTransactions({ transactions, getOperation: getSolanaStakingOperation });
+
+export type DoesSolanaUnstakeSplitStakeAccountParams = {
+    stakeAccounts: readonly SolanaStakeAccount[];
+    amount: StakingAmount;
+};
+
+export const doesSolanaUnstakeSplitStakeAccount = ({
+    stakeAccounts,
+    amount,
+}: DoesSolanaUnstakeSplitStakeAccountParams): boolean => {
+    const activeStakes = stakeAccounts
+        .filter(({ status }) => status === 'active')
+        .map(({ stake }) => new BigNumber(stake));
+
+    const sortedStakes = activeStakes.toSorted((a, b) =>
+        activeStakes.length < MAX_DEACTIVATE_ACCOUNTS_WITH_SPLIT
+            ? (a.comparedTo(b) ?? 0)
+            : (b.comparedTo(a) ?? 0),
+    );
+
+    let remaining = new BigNumber(amount);
+    let deactivatedCount = 0;
+
+    for (const stake of sortedStakes) {
+        if (remaining.lte(0)) return false;
+
+        if (stake.gt(remaining)) return true;
+
+        remaining = remaining.minus(stake);
+        deactivatedCount += 1;
+
+        if (deactivatedCount === MAX_DEACTIVATE_ACCOUNTS_WITH_SPLIT) return false;
+    }
+
+    return false;
+};

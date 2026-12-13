@@ -1,11 +1,17 @@
-import { type StakingAccount, type StakingTransaction } from '@suite-common/earn-staking-common';
+import {
+    type SolanaStakeAccount,
+    type StakingAccount,
+    type StakingTransaction,
+} from '@suite-common/earn-staking-common';
 import {
     mockStakingAccount,
     mockStakingTransaction,
 } from '@suite-common/earn-staking-common/mocks';
 import { asNetworkSymbol } from '@trezor/network-module-types';
+import { MAX_DEACTIVATE_ACCOUNTS_WITH_SPLIT } from '@trezor/network-solana/constants';
 
 import {
+    doesSolanaUnstakeSplitStakeAccount,
     getSolanaExpectedEpochReward,
     getSolanaStakingOperation,
     parseSolanaStakeAccounts,
@@ -151,5 +157,88 @@ describe('getSolanaStakingOperation', () => {
         });
 
         expect(getSolanaStakingOperation(transaction)).toBeUndefined();
+    });
+});
+
+describe('doesSolanaUnstakeSplitStakeAccount', () => {
+    const stakeAccount = (stake: string, status: SolanaStakeAccount['status'] = 'active') => ({
+        status,
+        stake: toStakingAmount(stake),
+        rentExemptReserve: toStakingAmount('2282880'),
+        activationEpoch: 790,
+    });
+
+    it.each([
+        {
+            name: 'the whole of the one active account',
+            stakeAccounts: [stakeAccount('5000000000')],
+            amount: '5000000000',
+            isSplit: false,
+        },
+        {
+            name: 'a part of the one active account',
+            stakeAccounts: [stakeAccount('5000000000')],
+            amount: '2000000000',
+            isSplit: true,
+        },
+        {
+            name: 'the smaller account whole and the larger one in part',
+            stakeAccounts: [stakeAccount('5000000000'), stakeAccount('2000000000')],
+            amount: '3000000000',
+            isSplit: true,
+        },
+        {
+            name: 'both accounts whole',
+            stakeAccounts: [stakeAccount('5000000000'), stakeAccount('2000000000')],
+            amount: '7000000000',
+            isSplit: false,
+        },
+        {
+            name: 'more than the active stake, which the runtime refuses',
+            stakeAccounts: [stakeAccount('5000000000')],
+            amount: '6000000000',
+            isSplit: false,
+        },
+        {
+            name: 'stake that is not active',
+            stakeAccounts: [
+                stakeAccount('5000000000', 'deactivating'),
+                stakeAccount('5000000000', 'activating'),
+            ],
+            amount: '1000000000',
+            isSplit: false,
+        },
+        {
+            name: 'no stake account',
+            stakeAccounts: [],
+            amount: '1000000000',
+            isSplit: false,
+        },
+    ])('tells whether unstaking $name splits an account', ({ stakeAccounts, amount, isSplit }) => {
+        expect(
+            doesSolanaUnstakeSplitStakeAccount({ stakeAccounts, amount: toStakingAmount(amount) }),
+        ).toBe(isSplit);
+    });
+
+    it('consumes the largest accounts first at the per-transaction cap and stops there', () => {
+        const stakeAccounts = Array.from(
+            { length: MAX_DEACTIVATE_ACCOUNTS_WITH_SPLIT },
+            (_, index) => stakeAccount(`${index + 1}000000000`),
+        );
+        const totalStake = toStakingAmount(
+            stakeAccounts.reduce((sum, { stake }) => sum + Number(stake), 0),
+        );
+
+        // Every account whole, from the largest down: nothing is split.
+        expect(doesSolanaUnstakeSplitStakeAccount({ stakeAccounts, amount: totalStake })).toBe(
+            false,
+        );
+        // The largest account alone does not cover it, so the second is split.
+        expect(
+            doesSolanaUnstakeSplitStakeAccount({
+                stakeAccounts,
+                amount: toStakingAmount('17000000000'),
+            }),
+        ).toBe(true);
     });
 });

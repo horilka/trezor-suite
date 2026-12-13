@@ -1,26 +1,36 @@
 import {
     type PlanOperationParams,
     STAKING_OPERATION_ERROR_CODES,
+    type SolanaStakeAccount,
     StakingAdapterError,
     type StakingAmount,
     type StakingPlan,
     type StakingPlanTarget,
+    type StakingPosition,
     type StakingProductDescriptor,
     type StakingStep,
+    type StakingStepReview,
 } from '@suite-common/earn-staking-common';
 import { exhaustive } from '@trezor/type-utils';
 import { BigNumber } from '@trezor/utils';
 
 import { SOLANA_PRODUCT_ERROR_CODES, type SolanaStepPayload } from './types';
+import { doesSolanaUnstakeSplitStakeAccount } from './utils';
 import { isPositiveStakingAmount } from '../../utils/stakingAmounts';
 
-const toStep = (payload: SolanaStepPayload): StakingStep => ({
+const toStep = (
+    payload: SolanaStepPayload,
+    review: StakingStepReview = 'app-and-device',
+): StakingStep => ({
     id: payload.kind,
     kind: payload.kind,
     awaitConfirmation: false,
-    review: 'app-and-device',
+    review,
     payload,
 });
+
+const getStakeAccounts = (position: StakingPosition | null): readonly SolanaStakeAccount[] =>
+    position?.details?.kind === 'solana-stake-accounts' ? position.details.stakeAccounts : [];
 
 const hasPositiveAmount = (amount: StakingAmount | null): amount is StakingAmount =>
     amount !== null && isPositiveStakingAmount(amount);
@@ -74,7 +84,16 @@ export const planSolanaOperation = ({
                 return refuse(SOLANA_PRODUCT_ERROR_CODES.amountRequired);
             }
 
-            return plan([toStep({ kind: 'unstake', amount })], [validatorTarget]);
+            // An unstake that splits a stake account is reviewed on the device alone: the
+            // account the split creates is seeded at signing, so the app has nothing to show.
+            const review: StakingStepReview = doesSolanaUnstakeSplitStakeAccount({
+                stakeAccounts: getStakeAccounts(position),
+                amount,
+            })
+                ? 'device-only'
+                : 'app-and-device';
+
+            return plan([toStep({ kind: 'unstake', amount }, review)], [validatorTarget]);
         }
         case 'withdraw': {
             const withdrawable = position?.balances.withdrawable ?? null;

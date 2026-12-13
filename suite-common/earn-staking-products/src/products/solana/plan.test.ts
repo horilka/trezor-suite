@@ -31,6 +31,18 @@ const position = mockStakingPosition({
         rewards: stakingAmountSchema.parse('0'),
     },
     operations: ['stake', 'unstake', 'withdraw'],
+    details: {
+        kind: 'solana-stake-accounts',
+        epoch: 800,
+        stakeAccounts: [
+            {
+                status: 'active',
+                stake: stakingAmountSchema.parse('5000000000'),
+                rentExemptReserve: stakingAmountSchema.parse('2282880'),
+                activationEpoch: 790,
+            },
+        ],
+    },
 });
 
 const plan = (overrides: Partial<PlanOperationParams>) =>
@@ -75,8 +87,30 @@ describe('planSolanaOperation', () => {
         expect(planned).toMatchObject({
             operation: 'unstake',
             targets: [{ address: VALIDATOR, providerId: 'everstake' }],
-            steps: [{ id: 'unstake', kind: 'unstake', payload: { kind: 'unstake', amount } }],
+            steps: [
+                {
+                    id: 'unstake',
+                    kind: 'unstake',
+                    review: 'device-only',
+                    payload: { kind: 'unstake', amount },
+                },
+            ],
         });
+    });
+
+    it('reviews an unstake of whole stake accounts in the app as well', async () => {
+        const planned = await plan({
+            operation: 'unstake',
+            amount: stakingAmountSchema.parse('5000000000'),
+        });
+
+        expect(planned.steps[0]?.review).toBe('app-and-device');
+    });
+
+    it('reviews an unstake in the app when the position lists no stake account', async () => {
+        const planned = await plan({ operation: 'unstake', position: null });
+
+        expect(planned.steps[0]?.review).toBe('app-and-device');
     });
 
     it('plans a withdrawal of what the position can withdraw', async () => {
