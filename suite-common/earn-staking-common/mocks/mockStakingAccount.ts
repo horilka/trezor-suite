@@ -7,6 +7,7 @@ export const mockStakingAccount = (overrides: Partial<StakingAccount> = {}): Sta
     descriptor: '0x3f2329C9ADFbcCd9A84f52c906E936A42dA18CB8',
     path: "m/44'/60'/0'/0/0",
     accountType: 'normal',
+    deviceState: '1stTestnetAddress@device_id:0',
     balance: '3000000000000000000',
     availableBalance: '3000000000000000000',
     misc: { nonce: '6' },

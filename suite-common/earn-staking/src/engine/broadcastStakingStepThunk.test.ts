@@ -200,6 +200,8 @@ describe('broadcastStakingStepThunk', () => {
             step: awaitingPlan.steps[0],
             transactions: [],
             productInfo: null,
+            composedStep: composed,
+            feeLevel: 'normal',
             signedStep: signed,
             isMevProtectionEnabled: true,
         });

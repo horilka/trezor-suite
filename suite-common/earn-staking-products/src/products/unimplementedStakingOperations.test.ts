@@ -64,6 +64,8 @@ describe('createUnimplementedStakingOperations', () => {
             call: () =>
                 operations.broadcastStep({
                     ...stepParams,
+                    composedStep: mockComposedStakingStep(),
+                    feeLevel: 'normal',
                     signedStep: mockSignedStakingStep(),
                     isMevProtectionEnabled: false,
                 }),

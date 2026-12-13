@@ -22,9 +22,13 @@ import {
 } from '@trezor/connect';
 import {
     Calldata,
+    type EvmNonceInfo,
     fromGwei,
     fromWei,
+    getEvmNonceInfoFromOwnTransactions,
+    getEvmNonceSets,
     getEvmTransactionTextSignature,
+    isEvmTransactionSignedByDescriptor,
 } from '@trezor/network-ethereum-suite-common';
 import {
     type GeneralPrecomposedTransactionFinal,
@@ -74,28 +78,12 @@ export const isPending = (tx: WalletAccountTransaction | AccountTransaction) => 
     return !!tx && (!tx.blockHeight || tx.blockHeight < 0);
 };
 
-// isAccountOwned is set by enhanceVinVout at transform time; the descriptor comparison is the
-// fallback for records where it is absent, and is case-insensitive because EVM addresses reach us in
-// mixed EIP-55 casing (cf. isOutgoing in blockchain-link-utils).
-const isSignedByDescriptor = (details: AccountTransaction['details'], descriptor: string) =>
-    !!details?.vin?.some(
-        vin =>
-            vin.isAccountOwned ||
-            vin.addresses?.some(address => address.toLowerCase() === descriptor.toLowerCase()),
-    );
-
 /**
- * Whether the account itself signed (and paid for) the transaction.
- *
- * Deliberately not `tx.type`, which is a display label: it reads 'sent' for any transaction moving
- * value out of the account — including one signed by a stranger, since an ERC-20 Transfer log or a
- * transferFrom(account, …) call may name any `from` — and 'failed' for the account's own reverted
- * sends. EVM nonce arithmetic needs authorship instead: a foreign transaction carries the *signer's*
- * nonce, which says nothing about this account, while an own failed or contract-deployment
- * transaction consumes a nonce exactly like a plain send.
+ * Whether the account itself signed (and paid for) the transaction; the rule is the network
+ * package's `isEvmTransactionSignedByDescriptor`, which says why the type is not enough.
  */
 export const isSignedByAccount = (tx: Pick<WalletAccountTransaction, 'details' | 'descriptor'>) =>
-    isSignedByDescriptor(tx.details, tx.descriptor);
+    isEvmTransactionSignedByDescriptor(tx.details, tx.descriptor);
 
 // Shared by the transaction list and its detail modal so both agree on which pending transactions
 // offer a cancel action. Cancelling replaces the tx with a 0-value self-send at the same
@@ -121,40 +109,10 @@ export const isTransactionBumpable = (
     networkFeatures: NetworkFeature[] | undefined,
 ) => !!tx.rbfParams && !!networkFeatures?.includes('rbf') && !tx.deadline && tx.type !== 'joint';
 
-export type EvmNonceInfo = {
-    confirmedNonce: number;
-    nextNonce: number;
-    pendingNonces: number[];
-    // The account's own locally-known confirmed nonces. Exposed so a 'superseded' reading can be
-    // corroborated against a real confirmed tx at that nonce (see getPendingEvmNonceStatus) rather
-    // than inferred from a scalar confirmedNonce that can transiently run ahead of the tx list.
-    confirmedNonces: number[];
-};
+export type { EvmNonceInfo };
 
-export const getOwnEvmNonceSets = (transactions: WalletAccountTransaction[]) => {
-    const ownNonceTxs = transactions.filter(isSignedByAccount);
-
-    // A nonce that's confirmed locally is ground truth. If a stale "pending" record for the same
-    // nonce also lingers (e.g. a speed-up/cancel replacement got confirmed but the original's
-    // local record was never swept — see replaceTransactionThunk), drop the pending duplicate so
-    // it can't inflate nextNonce past where it actually is.
-    const confirmedNonces = new Set(
-        ownNonceTxs
-            .filter(tx => !isPending(tx))
-            .map(tx => tx.ethereumSpecific?.nonce)
-            .filter((nonce): nonce is number => typeof nonce === 'number'),
-    );
-
-    const pendingNonceSet = new Set(
-        ownNonceTxs
-            .filter(isPending)
-            .map(tx => tx.ethereumSpecific?.nonce)
-            .filter((nonce): nonce is number => typeof nonce === 'number')
-            .filter(nonce => !confirmedNonces.has(nonce)),
-    );
-
-    return { confirmedNonces, pendingNonceSet };
-};
+export const getOwnEvmNonceSets = (transactions: WalletAccountTransaction[]) =>
+    getEvmNonceSets(transactions.filter(isSignedByAccount));
 
 /**
  * Returns the next EVM nonce to use, walking past any contiguous outgoing pending txs starting
@@ -226,19 +184,11 @@ export const getEvmNonceInfo = (
 export const getEvmNonceInfoFromConfirmedNonce = (
     confirmedNonce: number,
     transactions: WalletAccountTransaction[],
-): EvmNonceInfo => {
-    const { confirmedNonces, pendingNonceSet } = getOwnEvmNonceSets(transactions);
-
-    let nextNonce = confirmedNonce;
-    while (pendingNonceSet.has(nextNonce) || confirmedNonces.has(nextNonce)) nextNonce += 1;
-
-    return {
+): EvmNonceInfo =>
+    getEvmNonceInfoFromOwnTransactions({
         confirmedNonce,
-        nextNonce,
-        pendingNonces: [...pendingNonceSet],
-        confirmedNonces: [...confirmedNonces],
-    };
-};
+        ownTransactions: transactions.filter(isSignedByAccount),
+    });
 
 /**
  * Builds the blockbook `privatePending` hint (trezor/blockbook#1639) for an EVM account from the
@@ -1033,7 +983,7 @@ const getEthereumRbfParams = (
         // Replacing a transaction means re-signing at its nonce, which only makes sense for a
         // transaction the account signed itself. A third-party transfer out of the account is
         // labelled 'sent' too (see isSignedByAccount) and carries the other signer's nonce.
-        !isSignedByDescriptor(tx.details, account.descriptor) ||
+        !isEvmTransactionSignedByDescriptor(tx.details, account.descriptor) ||
         !tx.ethereumSpecific ||
         !isPending(tx) ||
         !tx.rbf

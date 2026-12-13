@@ -89,6 +89,8 @@ export type SignStepParams = StakingStepParams & {
 };
 
 export type BroadcastStepParams = StakingStepParams & {
+    composedStep: ComposedStakingStep;
+    feeLevel: StakingFeeLevelLabel;
     signedStep: SignedStakingStep;
     isMevProtectionEnabled: boolean;
 };

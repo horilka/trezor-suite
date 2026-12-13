@@ -15,6 +15,19 @@ export {
 } from './wrappedNativeToken';
 
 export { networkConfigBySymbol } from './networkConfig';
+export {
+    type EvmNonceInfo,
+    type EvmNonceTransaction,
+    type GetEvmNonceInfoFromOwnTransactionsParams,
+    getEvmNonceInfoFromOwnTransactions,
+    getEvmNonceSets,
+    isEvmTransactionSignedByDescriptor,
+} from './evmNonce';
+export {
+    type EvmSignTransactionFee,
+    type ToEvmSignTransactionParams,
+    toEvmSignTransaction,
+} from './evmSignTransaction';
 
 export { Calldata } from './calldata/calldata';
 export { Verifier } from './calldata/verifier';

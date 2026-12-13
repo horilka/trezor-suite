@@ -176,6 +176,8 @@ export const broadcastStakingStepThunk = createThunk<
             parseBroadcastResult({
                 result: await adapter.broadcastStep({
                     ...stepParams,
+                    composedStep: broadcastingStep.composed,
+                    feeLevel: broadcastingStep.feeLevel,
                     signedStep: broadcastingStep.signed,
                     isMevProtectionEnabled,
                 }),
