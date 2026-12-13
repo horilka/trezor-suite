@@ -88,7 +88,10 @@ export type SignedStakingStep = z.infer<typeof signedStakingStepSchema>;
 
 /**
  * The placeholder of a broadcast transaction until the backend reports it, in Connect's
- * transaction shape without the fields the engine stamps: the txid, the block and the deadline.
+ * transaction shape without the fields the engine stamps: the txid and the block. The deadline
+ * is the block height the placeholder is dropped at unless the backend reported the transaction
+ * by then; a kit sets it when the chain fixes it, as the Solana blockhash validity does, and the
+ * engine estimates it from the block time otherwise.
  */
 export type StakingPendingTransaction = Pick<
     AccountTransaction,
@@ -103,7 +106,9 @@ export type StakingPendingTransaction = Pick<
     | 'solanaSpecific'
     | 'cardanoSpecific'
     | 'tronSpecific'
->;
+> & {
+    deadline?: number;
+};
 
 type ConnectTransactionDetails = AccountTransaction['details'];
 type ConnectSolanaSpecific = NonNullable<AccountTransaction['solanaSpecific']>;
@@ -159,6 +164,7 @@ export const stakingPendingTransactionSchema = z.object({
     cardanoSpecific:
         connectObjectSchema<NonNullable<AccountTransaction['cardanoSpecific']>>().optional(),
     tronSpecific: connectObjectSchema<NonNullable<AccountTransaction['tronSpecific']>>().optional(),
+    deadline: z.number().int().positive().optional(),
 }) satisfies z.ZodType<StakingPendingTransaction>;
 
 export const stakingBroadcastResultSchema = z.object({

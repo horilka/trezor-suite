@@ -277,6 +277,14 @@ describe('stakingPendingTransactionSchema', () => {
         );
     });
 
+    it('keeps the deadline a kit fixed from the chain', () => {
+        const pendingTransaction = mockStakingPendingTransaction({ deadline: 1_000_150 });
+
+        expect(stakingPendingTransactionSchema.parse(pendingTransaction)).toEqual(
+            pendingTransaction,
+        );
+    });
+
     it.each([
         { name: 'no amount', value: { ...mockStakingPendingTransaction(), amount: 1 } },
         {
@@ -316,6 +324,10 @@ describe('stakingPendingTransactionSchema', () => {
         {
             name: 'a confirmed solana status',
             value: mockStakingPendingTransaction({ solanaSpecific: { status: 'confirmed' } }),
+        },
+        {
+            name: 'a deadline that is no height',
+            value: { ...mockStakingPendingTransaction(), deadline: '150' },
         },
         { name: 'a string', value: 'tx1' },
     ])('rejects a value with $name', ({ value }) => {

@@ -47,6 +47,18 @@ describe('toPendingAccountTransaction', () => {
         ).not.toHaveProperty('deadline');
     });
 
+    it('keeps the deadline the kit fixed from the chain over the block-time estimate', () => {
+        expect(
+            toPendingAccountTransaction({
+                pendingTransaction: { ...pendingTransaction, deadline: 1_000_150 },
+                txid: 'tx1',
+                blockHeight: 21_000_000,
+                blockTime: 12,
+                now: 0,
+            }).deadline,
+        ).toBe(1_000_150);
+    });
+
     it('leaves the deadline out when the network reports no block time', () => {
         const placeholder = toPendingAccountTransaction({
             pendingTransaction,
