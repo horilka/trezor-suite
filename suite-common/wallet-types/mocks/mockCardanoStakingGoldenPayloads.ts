@@ -248,8 +248,8 @@ export type CardanoStakingGoldenPlan = {
     totalSpent: string;
     bytes: number;
     ttl: number;
-    inputs: readonly { path: string; prev_hash: string; prev_index: number }[];
-    outputs: readonly {
+    inputs: { path: string; prev_hash: string; prev_index: number }[];
+    outputs: {
         addressParameters: { addressType: number; path: string; stakingPath: string };
         amount: string;
     }[];
