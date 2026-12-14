@@ -8,6 +8,7 @@ export type StakingAccount = Pick<
 > & {
     symbol: NetworkSymbol;
     path: string;
+    index: number;
     accountType: AccountType;
     deviceState: StaticSessionId;
 };

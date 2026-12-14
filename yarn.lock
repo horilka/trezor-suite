@@ -12580,6 +12580,7 @@ __metadata:
     "@trezor/network-module-types": "workspace:*"
     "@trezor/network-solana": "workspace:*"
     "@trezor/network-tron": "workspace:*"
+    "@trezor/protobuf": "workspace:*"
     "@trezor/requirements": "workspace:*"
     "@trezor/type-utils": "workspace:*"
     "@trezor/utils": "workspace:*"
