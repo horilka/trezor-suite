@@ -10,6 +10,7 @@ export const cardanoStepPayloadSchema = z.discriminatedUnion('kind', [
     }),
     z.strictObject({ kind: z.literal('deregister') }),
     z.strictObject({ kind: z.literal('claim') }),
+    z.strictObject({ kind: z.literal('vote'), drepId: z.string().min(1) }),
 ]);
 
 export type CardanoStepPayload = z.infer<typeof cardanoStepPayloadSchema>;
@@ -22,4 +23,5 @@ export const CARDANO_PRODUCT_ERROR_CODES = {
     nothingToClaim: 'nothing-to-claim',
     missingDrep: 'missing-drep',
     invalidDrep: 'invalid-drep',
+    voteUnchanged: 'vote-unchanged',
 } as const;

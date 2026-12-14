@@ -11,7 +11,10 @@ import {
     MOCK_CARDANO_EVERSTAKE_POOL,
     mockCardanoStakingAccount,
 } from '@suite-common/wallet-types/mocks';
-import { CARDANO_ALWAYS_ABSTAIN_DREP_ID } from '@trezor/network-cardano-suite-common';
+import {
+    CARDANO_ALWAYS_ABSTAIN_DREP_ID,
+    CARDANO_ALWAYS_NO_CONFIDENCE_DREP_ID,
+} from '@trezor/network-cardano-suite-common';
 import { asNetworkSymbol } from '@trezor/network-module-types';
 
 import { CARDANO_EVERSTAKE_DEFAULT_POOL_ID } from './constants';
@@ -121,6 +124,82 @@ describe('planCardanoOperation', () => {
         ).rejects.toThrow(new StakingAdapterError(STAKING_OPERATION_ERROR_CODES.notSupported));
     });
 
+    it('votes for the DRep the form chose when delegating', async () => {
+        await expect(
+            plan('notDelegated', { options: { drep: CARDANO_ALWAYS_NO_CONFIDENCE_DREP_ID } }),
+        ).resolves.toMatchObject({
+            options: { drep: CARDANO_ALWAYS_NO_CONFIDENCE_DREP_ID },
+            steps: [{ payload: { drepId: CARDANO_ALWAYS_NO_CONFIDENCE_DREP_ID } }],
+        });
+    });
+
+    it('keeps the vote of a key that has one when the form keeps the current one', async () => {
+        await expect(plan('fiveBinaries', { options: { drep: 'current' } })).resolves.toMatchObject(
+            {
+                steps: [{ payload: { register: false, drepId: null } }],
+            },
+        );
+    });
+
+    it('votes abstain when the form keeps a vote the key does not have', async () => {
+        await expect(plan('externalPool', { options: { drep: 'current' } })).resolves.toMatchObject(
+            {
+                steps: [{ payload: { drepId: CARDANO_ALWAYS_ABSTAIN_DREP_ID } }],
+            },
+        );
+    });
+
+    it.each(['not-a-drep', 42])('refuses a delegation voting for the DRep %p', async drep => {
+        await expect(plan('notDelegated', { options: { drep } })).rejects.toThrow(
+            new StakingAdapterError(CARDANO_PRODUCT_ERROR_CODES.invalidDrep),
+        );
+    });
+
+    it('votes for a DRep as one device-only step', async () => {
+        const planned = await plan('everstake', {
+            operation: 'vote',
+            options: { drep: CARDANO_ALWAYS_NO_CONFIDENCE_DREP_ID },
+        });
+
+        assertStakingPlan(planned);
+        expect(planned).toMatchObject({
+            operation: 'vote',
+            targets: [],
+            steps: [
+                {
+                    id: 'vote',
+                    kind: 'vote',
+                    review: 'device-only',
+                    payload: { kind: 'vote', drepId: CARDANO_ALWAYS_NO_CONFIDENCE_DREP_ID },
+                },
+            ],
+        });
+    });
+
+    it('votes abstain without a choice', async () => {
+        await expect(plan('everstake', { operation: 'vote' })).resolves.toMatchObject({
+            steps: [{ payload: { kind: 'vote', drepId: CARDANO_ALWAYS_ABSTAIN_DREP_ID } }],
+        });
+    });
+
+    it('refuses a vote that keeps the current one, since there is nothing to sign', async () => {
+        await expect(
+            plan('everstake', { operation: 'vote', options: { drep: 'current' } }),
+        ).rejects.toThrow(new StakingAdapterError(CARDANO_PRODUCT_ERROR_CODES.voteUnchanged));
+    });
+
+    it('refuses a vote for a DRep it cannot decode', async () => {
+        await expect(
+            plan('everstake', { operation: 'vote', options: { drep: 'not-a-drep' } }),
+        ).rejects.toThrow(new StakingAdapterError(CARDANO_PRODUCT_ERROR_CODES.invalidDrep));
+    });
+
+    it('refuses a vote on a key that is not registered', async () => {
+        await expect(plan('notDelegated', { operation: 'vote' })).rejects.toThrow(
+            new StakingAdapterError(CARDANO_PRODUCT_ERROR_CODES.stakeKeyNotRegistered),
+        );
+    });
+
     it('deregisters a stake key as one device-only step', async () => {
         await expect(plan('everstake', { operation: 'unstake' })).resolves.toMatchObject({
             operation: 'unstake',
@@ -176,7 +255,7 @@ describe('planCardanoOperation', () => {
         );
     });
 
-    it.each(['vote', 'withdraw', 'redelegate'] as const)('refuses a %s', async operation => {
+    it.each(['withdraw', 'redelegate'] as const)('refuses a %s', async operation => {
         await expect(plan('everstake', { operation })).rejects.toThrow(
             new StakingAdapterError(STAKING_OPERATION_ERROR_CODES.notSupported),
         );

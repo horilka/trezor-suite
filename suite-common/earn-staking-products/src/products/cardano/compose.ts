@@ -97,6 +97,17 @@ export const getCardanoPlanInputs = ({
             });
         case 'claim':
             return { certificates: [], withdrawals: [getRewardWithdrawal(account, stakingPath)] };
+        case 'vote': {
+            const voteDrep = getCardanoVoteDrep(payload.drepId);
+
+            if (voteDrep === null) {
+                throw new StakingAdapterError(CARDANO_PRODUCT_ERROR_CODES.invalidDrep);
+            }
+
+            const certificates = getVotingCertificates(stakingPath, voteDrep);
+
+            return cardanoPlanInputsSchema.parse({ certificates, withdrawals: [] });
+        }
         default:
             return exhaustive(payload);
     }
@@ -121,6 +132,8 @@ const getCardanoOutputAmount = ({
             );
         case 'claim':
             return getRewardWithdrawal(account, getStakingPath(account)).amount;
+        case 'vote':
+            return ZERO_STAKING_AMOUNT;
         default:
             return exhaustive(payload);
     }
