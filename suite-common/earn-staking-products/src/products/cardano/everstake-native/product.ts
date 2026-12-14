@@ -1,21 +1,30 @@
 import type {
+    BroadcastStepParams,
+    ComposeStepParams,
     FetchProductInfoParams,
     GetAmountBoundsParams,
     GetPositionParams,
+    PlanOperationParams,
+    SignStepParams,
     StakingProductAdapter,
     StakingProductDescriptor,
     StakingProvider,
 } from '@suite-common/earn-staking-common';
 import type { NetworkSymbol } from '@trezor/network-module-types';
 
-import { createUnimplementedStakingOperations } from '../../unimplementedStakingOperations';
+import type { CardanoKitDeps } from '../../../kits/cardano/types';
+import { broadcastCardanoStep } from '../broadcast';
+import { composeCardanoStep } from '../compose';
+import { CARDANO_EVERSTAKE_DEFAULT_POOL_ID } from '../constants';
+import { planCardanoOperation } from '../plan';
 import { getCardanoProductPosition } from '../position';
 import { type CardanoProductInfoDeps, fetchCardanoProductInfo } from '../productInfo';
+import { signCardanoStep } from '../sign';
 import { getCardanoProductTransactions } from '../utils';
 import { getCardanoEverstakeNativeProductAmountBounds } from './amountBounds';
 import { createCardanoEverstakeNativeProductDescriptor } from './descriptor';
 
-export type CardanoEverstakeNativeProductDeps = CardanoProductInfoDeps;
+export type CardanoEverstakeNativeProductDeps = CardanoProductInfoDeps & CardanoKitDeps;
 
 export type CreateCardanoEverstakeNativeProductParams = CardanoEverstakeNativeProductDeps & {
     networkSymbol: NetworkSymbol;
@@ -33,6 +42,10 @@ export const createCardanoEverstakeNativeProduct = ({
 
     if (poolIds.length === 0) {
         throw new Error(`${provider.id} has no ${networkSymbol} pool`);
+    }
+
+    if (!poolIds.includes(CARDANO_EVERSTAKE_DEFAULT_POOL_ID)) {
+        throw new Error(`${provider.id} does not run the default ${networkSymbol} pool`);
     }
 
     const descriptor = createCardanoEverstakeNativeProductDescriptor({
@@ -56,7 +69,18 @@ export const createCardanoEverstakeNativeProduct = ({
     const getAmountBounds = (params: GetAmountBoundsParams) =>
         getCardanoEverstakeNativeProductAmountBounds({ ...params, limits: descriptor.limits });
 
-    const operations = createUnimplementedStakingOperations();
+    const planOperation = (params: PlanOperationParams) =>
+        planCardanoOperation({
+            ...params,
+            descriptor,
+            delegationPools: { poolIds, defaultPoolId: CARDANO_EVERSTAKE_DEFAULT_POOL_ID },
+        });
+
+    const composeStep = (params: ComposeStepParams) => composeCardanoStep(params, deps);
+
+    const signStep = (params: SignStepParams) => signCardanoStep(params, deps);
+
+    const broadcastStep = (params: BroadcastStepParams) => broadcastCardanoStep(params, deps);
 
     return {
         descriptor,
@@ -64,6 +88,9 @@ export const createCardanoEverstakeNativeProduct = ({
         getPosition,
         getTransactions: getCardanoProductTransactions,
         getAmountBounds,
-        ...operations,
+        planOperation,
+        composeStep,
+        signStep,
+        broadcastStep,
     };
 };

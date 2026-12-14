@@ -51,6 +51,7 @@ const plan = (overrides: Partial<PlanOperationParams>) =>
         validator: VALIDATOR,
         account: mockStakingAccount({ symbol: asNetworkSymbol('sol') }),
         position,
+        productInfo: null,
         operation: 'stake',
         amount,
         options: {},

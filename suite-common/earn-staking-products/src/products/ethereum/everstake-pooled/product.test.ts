@@ -193,6 +193,7 @@ describe('createEthereumEverstakePooledProduct', () => {
         const plan = await product.planOperation({
             account,
             position: null,
+            productInfo: null,
             operation: 'stake',
             amount,
             options: {},

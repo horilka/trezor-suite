@@ -32,6 +32,7 @@ describe('createUnimplementedStakingOperations', () => {
                 operations.planOperation({
                     account: stepParams.account,
                     position: null,
+                    productInfo: null,
                     operation: 'stake',
                     options: {},
                     amount: null,

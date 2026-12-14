@@ -18,6 +18,7 @@ import type { GetTrezorBlockchainDep } from '@trezor/blockchain-core';
 import type { GetTrezorConnectDep } from '@trezor/connect-common';
 import { asNetworkSymbol } from '@trezor/network-module-types';
 
+import type { CardanoKitDeps } from './kits/cardano/types';
 import type { EvmKitDeps } from './kits/evm/types';
 import type { SolanaKitDeps } from './kits/solana/types';
 import { createCardanoEverstakeNativeProduct } from './products/cardano/everstake-native/product';
@@ -83,20 +84,24 @@ const createSolanaStakingProducts = (deps: SolanaStakingProductsDeps): SolanaSta
     }),
 ];
 
-const createCardanoStakingProducts = (
-    cardanoStakingApi: CardanoStakingApi,
-): readonly StakingProductAdapter[] => {
+type CardanoStakingProductsDeps = CardanoStakingApi & CardanoKitDeps;
+
+type CardanoStakingProducts = readonly StakingProductAdapter[];
+
+const createCardanoStakingProducts = (deps: CardanoStakingProductsDeps): CardanoStakingProducts => {
     const managedProducts = [
         createCardanoEverstakeNativeProduct({
             networkSymbol: asNetworkSymbol('ada'),
             provider: everstakeProvider,
             messageSystemFeatures: CARDANO_EVERSTAKE_NATIVE_MESSAGE_SYSTEM_FEATURES,
-            ...cardanoStakingApi,
+            ...deps,
         }),
         createCardanoFivebinariesNativeProduct({
             networkSymbol: asNetworkSymbol('ada'),
             provider: fivebinariesProvider,
             messageSystemFeatures: CARDANO_STAKING_MESSAGE_SYSTEM_FEATURES,
+            getTrezorConnect: deps.getTrezorConnect,
+            getTrezorBlockchain: deps.getTrezorBlockchain,
         }),
     ];
 
@@ -110,6 +115,8 @@ const createCardanoStakingProducts = (
         networkSymbol: asNetworkSymbol('ada'),
         managedProviders,
         messageSystemFeatures: CARDANO_STAKING_MESSAGE_SYSTEM_FEATURES,
+        getTrezorConnect: deps.getTrezorConnect,
+        getTrezorBlockchain: deps.getTrezorBlockchain,
     });
 
     return [...managedProducts, externalProduct];
@@ -161,6 +168,10 @@ export const createStakingProductsCompositionRoot = (
         getTrezorBlockchain: deps.getTrezorBlockchain,
         sdkSource: EVERSTAKE_SDK_SOURCE_BY_PLATFORM[deps.platform],
     }),
-    ...createCardanoStakingProducts(createCardanoStakingApi(deps)),
+    ...createCardanoStakingProducts({
+        ...createCardanoStakingApi(deps),
+        getTrezorConnect: deps.getTrezorConnect,
+        getTrezorBlockchain: deps.getTrezorBlockchain,
+    }),
     ...createTronStakingProducts(createTronStakingApi(deps)),
 ];

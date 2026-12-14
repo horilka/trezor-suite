@@ -134,6 +134,7 @@ const runProduct = async ({ platform, operation }: RunParams) => {
     const plan = await product.planOperation({
         account,
         position,
+        productInfo: null,
         operation,
         amount:
             operation === 'withdraw'

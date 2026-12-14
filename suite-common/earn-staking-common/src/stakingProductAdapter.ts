@@ -54,6 +54,7 @@ export type GetAmountBoundsParams = {
 
 export type PlanOperationParams = GetAmountBoundsParams & {
     amount: StakingAmount | null;
+    productInfo: StakingProductInfo | null;
 };
 
 /** The device params of a Connect signing call; the app's acquired device is assignable. */

@@ -2,13 +2,12 @@ import {
     STAKING_OPERATION_ERROR_CODES,
     StakingAdapterError,
 } from '@suite-common/earn-staking-common';
-import {
-    mockStakingAccount,
-    mockStakingFeeInfo,
-    mockStakingPlan,
-    mockStakingStep,
-} from '@suite-common/earn-staking-common/mocks';
+import { mockStakingAccount } from '@suite-common/earn-staking-common/mocks';
 import { mockCardanoStakingAccount } from '@suite-common/wallet-types/mocks';
+import {
+    mockGetTrezorBlockchain,
+    mockGetTrezorConnect,
+} from '@trezor/network-module-suite-common-types/mocks';
 import { asNetworkSymbol } from '@trezor/network-module-types';
 
 import { everstakeProvider } from '../../../providers/everstake';
@@ -19,11 +18,17 @@ import { createCardanoFivebinariesNativeProduct } from './product';
 
 const account = mockStakingAccount({ symbol: asNetworkSymbol('ada') });
 
+const kitDeps = {
+    getTrezorConnect: mockGetTrezorConnect,
+    getTrezorBlockchain: mockGetTrezorBlockchain,
+};
+
 const createFiveBinariesProduct = () =>
     createCardanoFivebinariesNativeProduct({
         networkSymbol: asNetworkSymbol('ada'),
         provider: fivebinariesProvider,
         messageSystemFeatures: CARDANO_STAKING_MESSAGE_SYSTEM_FEATURES,
+        ...kitDeps,
     });
 
 describe('createCardanoFivebinariesNativeProduct', () => {
@@ -37,6 +42,7 @@ describe('createCardanoFivebinariesNativeProduct', () => {
                 networkSymbol: asNetworkSymbol('ada'),
                 provider: everstakeProvider,
                 messageSystemFeatures: {},
+                ...kitDeps,
             }),
         ).toThrow('everstake has no retired ada pool');
     });
@@ -80,18 +86,32 @@ describe('createCardanoFivebinariesNativeProduct', () => {
         ).toThrow(new StakingAdapterError(STAKING_OPERATION_ERROR_CODES.notSupported));
     });
 
-    it('has no operations yet', async () => {
+    it('plans no stake, since a retired pool takes no new delegation', async () => {
         await expect(
-            createFiveBinariesProduct().composeStep({
-                account,
-                plan: mockStakingPlan(),
-                step: mockStakingStep(),
-                transactions: [],
+            createFiveBinariesProduct().planOperation({
+                account: mockCardanoStakingAccount('fiveBinaries'),
+                position: null,
                 productInfo: null,
-                customFee: null,
-                feeInfo: mockStakingFeeInfo(),
-                stepOptions: {},
+                operation: 'stake',
+                amount: null,
+                options: {},
             }),
-        ).rejects.toEqual(new StakingAdapterError(STAKING_OPERATION_ERROR_CODES.notImplemented));
+        ).rejects.toEqual(new StakingAdapterError(STAKING_OPERATION_ERROR_CODES.notSupported));
+    });
+
+    it('plans a deregistration of the stake key', async () => {
+        await expect(
+            createFiveBinariesProduct().planOperation({
+                account: mockCardanoStakingAccount('fiveBinaries'),
+                position: null,
+                productInfo: null,
+                operation: 'unstake',
+                amount: null,
+                options: {},
+            }),
+        ).resolves.toMatchObject({
+            operation: 'unstake',
+            steps: [{ id: 'deregister', review: 'device-only' }],
+        });
     });
 });

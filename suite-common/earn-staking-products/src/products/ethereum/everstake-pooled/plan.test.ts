@@ -37,6 +37,7 @@ const plan = (overrides: Partial<PlanOperationParams>) =>
         deployment,
         account: mockStakingAccount(),
         position,
+        productInfo: null,
         operation: 'stake',
         amount,
         options: {},

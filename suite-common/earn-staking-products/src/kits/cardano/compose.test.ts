@@ -1,5 +1,6 @@
 import {
     StakingAdapterError,
+    type StakingFeeLevel,
     type StakingStepOutput,
     stakingAmountSchema,
 } from '@suite-common/earn-staking-common';
@@ -306,27 +307,27 @@ describe('composeCardanoTransaction', () => {
         [
             'another coin selection failure',
             { type: 'error', error: 'UTXO_VALUE_TOO_SMALL' },
-            'UTXO_VALUE_TOO_SMALL',
+            { type: 'error', error: 'UTXO_VALUE_TOO_SMALL', errorMessage: null },
         ],
         [
             'a plan that is not final',
             { type: 'nonfinal', fee: '1', feePerByte: '0', totalSpent: '1', bytes: 0 },
-            CARDANO_KIT_ERROR_CODES.planNotFinal,
+            {
+                type: 'error',
+                error: CARDANO_KIT_ERROR_CODES.planNotFinal,
+                errorMessage: { id: 'TR_GENERIC_ERROR_TITLE' },
+            },
         ],
-    ] satisfies [string, PrecomposedTransactionCardano, string][])(
-        'shows %s as a generic error level under its code',
-        async (_name, plan, error) => {
+    ] satisfies [string, PrecomposedTransactionCardano, StakingFeeLevel][])(
+        'shows %s as an error level under its code',
+        async (_name, plan, level) => {
             const deps = createDeps({
                 cardanoComposeTransaction: () => Promise.resolve(ok([plan])),
             });
 
             await expect(compose(deps)).resolves.toMatchObject({
                 feeLevels: {
-                    normal: {
-                        type: 'error',
-                        error,
-                        errorMessage: { id: 'TR_GENERIC_ERROR_TITLE' },
-                    },
+                    normal: level,
                 },
                 unsignedTx: null,
             });

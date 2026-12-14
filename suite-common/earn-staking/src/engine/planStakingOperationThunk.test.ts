@@ -27,6 +27,7 @@ import {
 } from './planStakingOperationThunk';
 import {
     mockStakingProductRepository,
+    mockStakingQueryClient,
     mockStakingServices,
     mockStakingSession,
     mockStakingState,
@@ -81,6 +82,7 @@ const initStore = ({
         PlanStakingOperationThunkState
     >({
         services: () => ({
+            queryClient: mockStakingQueryClient(),
             staking: mockStakingServices({
                 stakingProductRepository: mockStakingProductRepository({
                     get: mock(() => adapter),
@@ -138,6 +140,7 @@ describe('planStakingOperationThunk', () => {
             operation: 'stake',
             options: { instant: true },
             amount: plan.amount,
+            productInfo: null,
         });
         expect(actions).toEqual([
             stakingActions.sessionStarted({
