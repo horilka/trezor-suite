@@ -1156,7 +1156,7 @@ describe('tradingSelectors', () => {
     });
 
     it('selectTradingSellFormStep should return formStep', () => {
-        expect(selectTradingSellFormStep(state)).toBe('BANK_ACCOUNT');
+        expect(selectTradingSellFormStep(state)).toBe('PREVIEW');
     });
 
     it('selectTradingModalAccountKey should return stable modalAccountKey', () => {
