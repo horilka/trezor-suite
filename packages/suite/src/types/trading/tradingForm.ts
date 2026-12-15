@@ -276,5 +276,4 @@ export interface TradingSelectedOfferInfoProps extends TradingOfferCommonProps {
     receiveAddress?: string;
     receiveExtraField?: string;
     networkFee?: ReactNode;
-    bankAccount?: ReactNode;
 }
